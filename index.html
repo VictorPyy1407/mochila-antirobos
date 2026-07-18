@@ -40,7 +40,7 @@
     "@context": "https://schema.org",
     "@type": "Product",
     "name": "Mochila Antirrobo con Puerto USB",
-    "description": "Mochila antirrobo con puerto USB, material impermeable, compartimento para notebook y gran capacidad.",
+    "description": "Mochila antirrobo con puerto USB, material impermeable, bolsillo acolchado para tablet y gran capacidad.",
     "image": ["IMG/Principal1.jpg","IMG/Principal2.jpg","39.jpg","40.jpg"],
     "brand": { "@type": "Brand", "name": "VG Shop Py" },
     "category": "Mochilas",
@@ -58,11 +58,16 @@
   <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-MWP3LRKX" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
   <header class="topbar">
-    <a class="brand" href="#producto" aria-label="VG Shop Py">
+    <a class="brand" href="#producto" aria-label="VGSHOP_PY inicio">
       <img class="brand-logo" src="IMG/VGshop Logo.png" alt="VG Shop Py" loading="lazy">
-      <span>VG Shop Py</span>
+      <span class="brand-name">
+        <span class="brand-title"><span class="brand-vg">VG</span>SHOP_PY</span>
+        <small class="brand-tagline">🛡 Compra segura · Pagás al recibir</small>
+      </span>
     </a>
-    <a class="topbar-cta" href="#checkout">Comprar Ahora</a>
+    <a class="topbar-cta" href="#checkout" aria-label="Comprar ahora, ir al formulario de pedido">
+      <span class="tcta-ico" aria-hidden="true">🛒</span><span class="tcta-txt">COMPRAR AHORA</span>
+    </a>
   </header>
 
   <main>
@@ -78,18 +83,56 @@
           <span class="discount" id="heroDiscount">30% Descuento</span>
         </div>
 
-        <div class="quick-badges" aria-label="Beneficios de compra">
-          <span>Pago al recibir</span>
-          <span>Envio a Paraguay</span>
-          <span>Stock hoy</span>
+        <div class="urgency-card" aria-label="Disponibilidad en tiempo real">
+          <span class="urgency-item">
+            <span class="urgency-ico" aria-hidden="true">👁</span>
+            <span class="urgency-txt"><strong id="viewerCount">15</strong> personas viendo ahora</span>
+          </span>
+          <span class="urgency-sep" aria-hidden="true"></span>
+          <span class="urgency-item">
+            <span class="urgency-ico" aria-hidden="true">📦</span>
+            <span class="urgency-txt"><strong id="stockCount">24</strong> unidades disponibles <span aria-hidden="true">🔥</span></span>
+          </span>
         </div>
 
-        <a class="primary-cta" id="pedido" href="#checkout">
-          <span>Comprar Ahora</span>
-          <small>Pedido rapido en menos de 1 minuto</small>
-        </a>
+        <div class="cta-duo">
+          <a class="btn-buy" id="pedido" href="#checkout" aria-label="Comprar ahora en la web por Gs. 189.000">
+            <span class="btn-buy-ico" aria-hidden="true">🛒</span>
+            <span class="btn-buy-body">
+              <span class="btn-buy-title">COMPRAR AHORA</span>
+              <span class="btn-buy-price" id="buyPrice">Gs. 189.000</span>
+            </span>
+          </a>
+          <a class="btn-wa wa-link" href="#" target="_blank" rel="noopener noreferrer" aria-label="Pedir por WhatsApp, te atendemos al instante">
+            <span class="btn-wa-badge" aria-hidden="true">⚡ RÁPIDO</span>
+            <span class="btn-wa-ico" aria-hidden="true">
+              <svg viewBox="0 0 32 32" width="30" height="30" fill="currentColor" role="img" aria-hidden="true"><path d="M16.004 0C7.164 0 0 7.163 0 16.004c0 2.82.737 5.577 2.137 8.006L0 32l8.19-2.13a15.94 15.94 0 007.814 1.99h.007C24.844 31.86 32 24.697 32 15.857 32 7.02 24.844 0 16.004 0zm0 29.2h-.005a13.2 13.2 0 01-6.72-1.84l-.482-.287-4.86 1.264 1.3-4.74-.315-.487a13.16 13.16 0 01-2.02-7.02c0-7.293 5.94-13.23 13.24-13.23 3.53 0 6.85 1.376 9.35 3.876a13.14 13.14 0 013.87 9.354c0 7.294-5.94 13.236-13.23 13.236zm7.26-9.91c-.397-.2-2.35-1.16-2.714-1.29-.364-.133-.63-.2-.895.2-.264.396-1.026 1.29-1.258 1.554-.232.265-.463.298-.86.1-.397-.2-1.676-.618-3.193-1.97-1.18-1.052-1.977-2.35-2.21-2.747-.23-.397-.024-.612.174-.81.178-.177.397-.463.596-.694.2-.232.264-.397.397-.662.132-.265.066-.497-.033-.695-.1-.198-.895-2.157-1.226-2.952-.323-.775-.65-.67-.895-.683l-.762-.013c-.264 0-.694.1-1.058.497-.363.397-1.39 1.36-1.39 3.318s1.423 3.85 1.622 4.116c.198.265 2.8 4.276 6.784 5.996.948.41 1.688.654 2.265.837.952.303 1.818.26 2.503.158.763-.114 2.35-.96 2.682-1.888.33-.926.33-1.72.23-1.888-.098-.166-.362-.265-.76-.463z"/></svg>
+            </span>
+            <span class="btn-wa-body">
+              <span class="btn-wa-title">PEDÍ POR WHATSAPP</span>
+              <span class="btn-wa-sub">Te atendemos al instante</span>
+            </span>
+          </a>
+        </div>
 
-        <p class="watching"><span class="pulse-dot"></span> <strong id="viewerCount">15</strong> personas viendo ahora · <strong id="stockCount">19</strong> unidades disponibles</p>
+        <div class="benefits-row" aria-label="Garantías de compra">
+          <div class="benefit">
+            <span class="benefit-ico" aria-hidden="true">🚚</span>
+            <span class="benefit-txt"><strong>DELIVERY GRATIS</strong><small>Asunción y Central</small></span>
+          </div>
+          <div class="benefit">
+            <span class="benefit-ico" aria-hidden="true">💵</span>
+            <span class="benefit-txt"><strong>PAGÁS AL RECIBIR</strong><small>En zonas habilitadas</small></span>
+          </div>
+          <div class="benefit">
+            <span class="benefit-ico" aria-hidden="true">🛡</span>
+            <span class="benefit-txt"><strong>COMPRA SEGURA</strong><small>Tus datos protegidos</small></span>
+          </div>
+          <div class="benefit">
+            <span class="benefit-ico" aria-hidden="true">🎧</span>
+            <span class="benefit-txt"><strong>ATENCIÓN RÁPIDA</strong><small>Por WhatsApp</small></span>
+          </div>
+        </div>
       </div>
 
       <div class="gallery" aria-label="Galeria de producto">
@@ -117,7 +160,7 @@
         <span>Diseño Antirrobo</span>
         <span>Puerto USB</span>
         <span>Impermeable</span>
-        <span>Notebook 15.6”</span>
+        <span>Porta Tablet</span>
         <span>Gran Capacidad</span>
         <span>Ideal para Viajes</span>
       </div>
@@ -134,7 +177,7 @@
           <p>Proteccion discreta, carga USB, organizacion interna y estilo premium para uso diario.</p>
           <ul>
             <li>Antirrobo y segura</li>
-            <li>Notebook protegida</li>
+            <li>Bolsillos organizados</li>
             <li>Compra rapida sin pago online</li>
           </ul>
         </article>
@@ -156,7 +199,7 @@
         <h2>Compradores que la usan todos los dias.</h2>
       </div>
       <div class="testimonials-grid fade-up">
-        <article class="testimonial-card"><div class="stars">★★★★★</div><p>La uso para oficina y entra mi notebook perfecto. Se siente segura y prolija.</p><strong>Maria G.</strong><small>Asuncion</small></article>
+        <article class="testimonial-card"><div class="stars">★★★★★</div><p>La uso para oficina y organizo todo perfecto. Se siente segura y prolija.</p><strong>Maria G.</strong><small>Asuncion</small></article>
         <article class="testimonial-card"><div class="stars">★★★★★</div><p>Muy practica para viajar en colectivo. El USB y los compartimentos ayudan bastante.</p><strong>Carlos L.</strong><small>San Lorenzo</small></article>
         <article class="testimonial-card"><div class="stars">★★★★★</div><p>Pedido facil y me contactaron para coordinar antes del envio. Buena calidad.</p><strong>Ana P.</strong><small>Fernando de la Mora</small></article>
       </div>
@@ -169,7 +212,7 @@
       </div>
       <div class="faq-list fade-up">
         <details class="faq-item" open><summary>¿Como funciona el puerto USB?</summary><p>Conectas tu power bank dentro de la mochila y usas el puerto externo con tu cable de carga.</p></details>
-        <details class="faq-item"><summary>¿Sirve para notebook?</summary><p>Si, cuenta con compartimento acolchado para notebooks de hasta 15.6 pulgadas.</p></details>
+        <details class="faq-item"><summary>¿Qué puedo guardar dentro?</summary><p>Tiene un bolsillo acolchado ideal para tablet y varios compartimentos para organizar documentos, cargador y objetos personales.</p></details>
         <details class="faq-item"><summary>¿Es impermeable?</summary><p>El material Oxford repele salpicaduras y lluvia ligera del uso diario.</p></details>
         <details class="faq-item"><summary>¿Como pago?</summary><p>En zonas habilitadas pagas al recibir. Para interior coordinamos contigo antes del envio.</p></details>
       </div>
@@ -303,11 +346,22 @@
       <p>Tu pedido <strong id="orderNumber">#000000</strong> fue registrado exitosamente.</p>
       <p>Tu <strong id="confirmationProductName">Mochila Antirrobo</strong> sera preparada para entrega. Te contactaremos para confirmar datos.</p>
       <p id="confirmationPaymentText">Te hablaremos al numero <strong id="confirmationPhone">---</strong>.</p>
+      <a id="confirmationWhatsApp" class="confirmation-wa" href="#" target="_blank" rel="noopener noreferrer" aria-label="Enviar mi pedido por WhatsApp">
+        <svg viewBox="0 0 32 32" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M16.004 0C7.164 0 0 7.163 0 16.004c0 2.82.737 5.577 2.137 8.006L0 32l8.19-2.13a15.94 15.94 0 007.814 1.99h.007C24.844 31.86 32 24.697 32 15.857 32 7.02 24.844 0 16.004 0zm0 29.2h-.005a13.2 13.2 0 01-6.72-1.84l-.482-.287-4.86 1.264 1.3-4.74-.315-.487a13.16 13.16 0 01-2.02-7.02c0-7.293 5.94-13.23 13.24-13.23 3.53 0 6.85 1.376 9.35 3.876a13.14 13.14 0 013.87 9.354c0 7.294-5.94 13.236-13.23 13.236zm7.26-9.91c-.397-.2-2.35-1.16-2.714-1.29-.364-.133-.63-.2-.895.2-.264.396-1.026 1.29-1.258 1.554-.232.265-.463.298-.86.1-.397-.2-1.676-.618-3.193-1.97-1.18-1.052-1.977-2.35-2.21-2.747-.23-.397-.024-.612.174-.81.178-.177.397-.463.596-.694.2-.232.264-.397.397-.662.132-.265.066-.497-.033-.695-.1-.198-.895-2.157-1.226-2.952-.323-.775-.65-.67-.895-.683l-.762-.013c-.264 0-.694.1-1.058.497-.363.397-1.39 1.36-1.39 3.318s1.423 3.85 1.622 4.116c.198.265 2.8 4.276 6.784 5.996.948.41 1.688.654 2.265.837.952.303 1.818.26 2.503.158.763-.114 2.35-.96 2.682-1.888.33-.926.33-1.72.23-1.888-.098-.166-.362-.265-.76-.463z"/></svg>
+        Enviar mi pedido por WhatsApp
+      </a>
       <button type="button" class="confirmation-btn" data-close-confirmation>Entendido</button>
     </div>
   </section>
 
-  <a class="float-cta" href="#checkout" aria-label="Comprar mochila ahora"><span>Comprar Ahora</span><small id="floatPrice">Gs. 189.000</small></a>
+  <div class="mobile-bar" id="mobileBar" role="group" aria-label="Acciones rápidas de compra">
+    <a class="mbar-buy" href="#checkout" aria-label="Comprar ahora">
+      <span aria-hidden="true">🛒</span> COMPRAR
+    </a>
+    <a class="mbar-wa wa-link" href="#" target="_blank" rel="noopener noreferrer" aria-label="Pedir por WhatsApp">
+      <svg viewBox="0 0 32 32" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M16.004 0C7.164 0 0 7.163 0 16.004c0 2.82.737 5.577 2.137 8.006L0 32l8.19-2.13a15.94 15.94 0 007.814 1.99h.007C24.844 31.86 32 24.697 32 15.857 32 7.02 24.844 0 16.004 0zm0 29.2h-.005a13.2 13.2 0 01-6.72-1.84l-.482-.287-4.86 1.264 1.3-4.74-.315-.487a13.16 13.16 0 01-2.02-7.02c0-7.293 5.94-13.23 13.24-13.23 3.53 0 6.85 1.376 9.35 3.876a13.14 13.14 0 013.87 9.354c0 7.294-5.94 13.236-13.23 13.236zm7.26-9.91c-.397-.2-2.35-1.16-2.714-1.29-.364-.133-.63-.2-.895.2-.264.396-1.026 1.29-1.258 1.554-.232.265-.463.298-.86.1-.397-.2-1.676-.618-3.193-1.97-1.18-1.052-1.977-2.35-2.21-2.747-.23-.397-.024-.612.174-.81.178-.177.397-.463.596-.694.2-.232.264-.397.397-.662.132-.265.066-.497-.033-.695-.1-.198-.895-2.157-1.226-2.952-.323-.775-.65-.67-.895-.683l-.762-.013c-.264 0-.694.1-1.058.497-.363.397-1.39 1.36-1.39 3.318s1.423 3.85 1.622 4.116c.198.265 2.8 4.276 6.784 5.996.948.41 1.688.654 2.265.837.952.303 1.818.26 2.503.158.763-.114 2.35-.96 2.682-1.888.33-.926.33-1.72.23-1.888-.098-.166-.362-.265-.76-.463z"/></svg> WHATSAPP
+    </a>
+  </div>
 
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.js"></script>
   <script src="config-product.js"></script>

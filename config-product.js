@@ -9,13 +9,14 @@ const PRODUCT_CONFIG = {
   combo2: 339000,
   combo3: 459000,
   currency: "PYG",
+  whatsapp: "595972738779", // Número WhatsApp VG Shop (verificar antes de publicar)
   benefit: "Protege tus pertenencias con una mochila moderna, comoda y segura.",
   buttonText: "Comprar Ahora",
   checkoutTitle: "Un paso mas para recibir tu pedido",
   metaTitle: "Mochila Antirrobo con Puerto USB | VG Shop Py",
   metaDescription: "Mochila Antirrobo con Puerto USB. Protege tus pertenencias con una mochila moderna, comoda, segura e impermeable. Envio a todo Paraguay.",
   heroTitle: "Mochila Antirrobo con Puerto USB",
-  heroSubtitle: "Protege tus pertenencias con una mochila moderna, comoda y segura. Puerto USB, compartimento para notebook y diseno impermeable para moverte tranquilo.",
+  heroSubtitle: "Protege tus pertenencias con una mochila moderna, comoda y segura. Puerto USB, compartimentos organizados y diseno impermeable para moverte tranquilo.",
   images:{
     hero:"IMG/Principal1.jpg",
     banner:"IMG/Principal2.jpg",

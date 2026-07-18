@@ -56,6 +56,7 @@ function initProductData() {
   setText('footerSummaryUnitPrice', formatGuarani(PRODUCT_CONFIG.price));
   setText('confirmationProductName', PRODUCT_CONFIG.name);
   setText('floatPrice', formatGuarani(PRODUCT_CONFIG.price));
+  setText('buyPrice', formatGuarani(PRODUCT_CONFIG.price));
   setText('ctaProductName', PRODUCT_CONFIG.name);
   setText('ctaProductPrice', formatGuarani(PRODUCT_CONFIG.price));
   
@@ -188,8 +189,8 @@ function trackLandingEvent(eventName, payload = trackingPayload()) {
       fireTracking('meta:Lead', () => trackMeta('Lead', payload));
     },
     purchase: () => {
-      trackGA('purchase', payload);
-      trackMeta('Purchase', payload);
+      fireTracking('ga4:purchase', () => trackGA('purchase', payload));
+      fireTracking('meta:Purchase', () => trackMeta('Purchase', payload));
     },
   };
   events[eventName]?.();
@@ -223,19 +224,51 @@ document.querySelector('.gallery-arrow-left')?.addEventListener('click', () => {
   if (prev) prev.click();
 });
 
-/* ========== VIEWER COUNT ========== */
+/* ========== VIEWER COUNT + STOCK ========== */
 const viewerCount = document.querySelector('#viewerCount');
 const stockCount = document.querySelector('#stockCount');
 
-function updateViewerCount() {
-  if (!viewerCount) return;
-  viewerCount.textContent = String(Math.floor(Math.random() * 12) + 9);
-  if (stockCount && Math.random() > 0.7) {
-    const current = parseInt(stockCount.textContent, 10);
-    if (current > 3) stockCount.textContent = String(current - 1);
+// Stock simulado persistente: arranca en 24, baja como máximo 1 unidad
+// cada ~5 horas, nunca por debajo de 3. Si hubiera stock real de Supabase,
+// se debe priorizar ese dato antes de este bloque.
+const STOCK_KEY = 'mochilaStock_v2';
+const STOCK_START = 24;
+const STOCK_MIN = 3;
+const STOCK_STEP_MS = 5 * 60 * 60 * 1000; // 5 horas por unidad
+
+function computeStock() {
+  const now = Date.now();
+  let data = null;
+  try { data = JSON.parse(localStorage.getItem(STOCK_KEY)); } catch { data = null; }
+  if (!data || typeof data.value !== 'number' || typeof data.ts !== 'number') {
+    data = { value: STOCK_START, ts: now };
+    try { localStorage.setItem(STOCK_KEY, JSON.stringify(data)); } catch {}
+    return data.value;
   }
+  if (data.value > STOCK_MIN) {
+    const steps = Math.floor((now - data.ts) / STOCK_STEP_MS);
+    if (steps > 0) {
+      data.value = Math.max(STOCK_MIN, data.value - steps);
+      data.ts = data.ts + steps * STOCK_STEP_MS;
+      try { localStorage.setItem(STOCK_KEY, JSON.stringify(data)); } catch {}
+    }
+  }
+  return data.value;
 }
-setInterval(updateViewerCount, 6500);
+
+if (stockCount) stockCount.textContent = String(computeStock());
+
+// Contador de personas: deriva suave (±1), sin cambios bruscos.
+function driftViewerCount() {
+  if (!viewerCount) return;
+  let n = parseInt(viewerCount.textContent, 10);
+  if (!Number.isFinite(n)) n = 14;
+  n += Math.random() < 0.5 ? -1 : 1;
+  if (n < 9) n = 9;
+  if (n > 21) n = 21;
+  viewerCount.textContent = String(n);
+}
+setInterval(driftViewerCount, 9000);
 
 /* ========== FORMATTING ========== */
 function formatGuarani(value) {
@@ -535,9 +568,29 @@ async function saveOrderToSupabase(order) {
   }
 }
 
+function buildOrderWhatsAppUrl(order) {
+  const lines = [
+    'Hola! 👋 Acabo de realizar un pedido en la web ✅',
+    '',
+    `🧾 Pedido: ${order.id}`,
+    `🎒 Producto: ${PRODUCT_CONFIG.name}`,
+    `📦 Cantidad: ${order.quantity || 1}`,
+    `💰 Total: ${formatGuarani(order.subtotal || PRODUCT_CONFIG.price)}`,
+  ];
+  if (order.name) lines.push(`👤 Nombre: ${order.name}`);
+  if (order.phone) lines.push(`📱 WhatsApp: ${order.phone}`);
+  const zone = [order.city, order.department].filter(Boolean).join(', ');
+  if (zone) lines.push(`📍 Zona: ${zone}`);
+  lines.push('', 'Quiero confirmar mi pedido, ¿me ayudan? 🙌');
+  const number = String(PRODUCT_CONFIG.whatsapp || '').replace(/\D/g, '');
+  return `https://wa.me/${number}?text=${encodeURIComponent(lines.join('\n'))}`;
+}
+
 function showConfirmation(order) {
   if (orderNumberEl) orderNumberEl.textContent = order.id;
   if (confirmationPhone) confirmationPhone.textContent = order.phone || '---';
+  const confirmationWa = document.querySelector('#confirmationWhatsApp');
+  if (confirmationWa) confirmationWa.href = buildOrderWhatsAppUrl(order);
   if (confirmationPaymentText) {
     confirmationPaymentText.innerHTML = order.paymentMode === 'cash_on_delivery'
       ? `Recordá que el pago se realiza al recibir el producto. Te contactaremos al número <strong>${order.phone || '---'}</strong>.`
@@ -677,7 +730,7 @@ orderForms.forEach((form) => form.addEventListener('submit', async (event) => {
     if (btnText) btnText.classList.remove('hidden');
     if (btnLoader) btnLoader.classList.add('hidden');
   }
-  showConfirmation({ id: orderId, phone: phone, paymentMode: paymentMode });
+  showConfirmation({ id: orderId, phone, paymentMode, name, quantity, subtotal, city, department });
 }));
 
 /* ========== EVENT BINDINGS ========== */
@@ -689,6 +742,59 @@ updateFooterSummary();
 updateCTASummary();
 initMapPicker();
 initFormDeliveryNotices();
+
+/* ========== WHATSAPP ========== */
+function buildWhatsAppUrl() {
+  const message =
+    `Hola 👋 Quiero comprar la ${PRODUCT_CONFIG.name}.\n\n` +
+    `🎒 Producto: ${PRODUCT_CONFIG.name}\n` +
+    `💰 Precio: ${formatGuarani(PRODUCT_CONFIG.price)}\n` +
+    `📦 Cantidad: 1\n` +
+    `🌐 Página: ${window.location.href}\n\n` +
+    `¿Sigue disponible?`;
+  const number = String(PRODUCT_CONFIG.whatsapp || '').replace(/\D/g, '');
+  return `https://wa.me/${number}?text=${encodeURIComponent(message)}`;
+}
+
+let lastWhatsAppTrack = 0;
+function trackWhatsAppClick() {
+  const now = Date.now();
+  if (now - lastWhatsAppTrack < 1500) return; // evita doble clic duplicado
+  lastWhatsAppTrack = now;
+  const payload = trackingPayload(1);
+  if (typeof window.fbq === 'function') {
+    window.fbq('trackSingle', SUPABASE_CONFIG.metaPixelId, 'Contact', {
+      content_name: PRODUCT_CONFIG.name,
+      content_ids: [PRODUCT_CONFIG.id],
+      content_type: 'product',
+    });
+  }
+  trackGA('whatsapp_click', payload);
+  window.VisitorTracker?.trackEvent?.('whatsapp_click');
+}
+
+function initWhatsApp() {
+  const url = buildWhatsAppUrl();
+  document.querySelectorAll('.wa-link').forEach((el) => {
+    el.setAttribute('href', url);
+    el.addEventListener('click', trackWhatsAppClick);
+  });
+  // Botón de "Enviar mi pedido por WhatsApp" en la confirmación (href se arma al confirmar)
+  document.querySelector('#confirmationWhatsApp')?.addEventListener('click', trackWhatsAppClick);
+}
+initWhatsApp();
+
+/* ========== MOBILE BAR ========== */
+function initMobileBar() {
+  const bar = document.getElementById('mobileBar');
+  const ctaFinal = document.getElementById('cta-final');
+  if (!bar || !ctaFinal || typeof IntersectionObserver === 'undefined') return;
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => bar.classList.toggle('bar-hidden', entry.isIntersecting));
+  }, { threshold: 0.12 });
+  io.observe(ctaFinal);
+}
+initMobileBar();
 
 // Wait for fbq to be ready before firing initial events
 function fireInitialEvents() {
