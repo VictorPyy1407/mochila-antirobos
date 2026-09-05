@@ -1,13 +1,14 @@
 const PRODUCT_CONFIG = {
   id: "mochila-antirrobo",
   origin: "landing_mochila_antirrobo",
+  pageUrl: "https://vgshop-py.github.io/mochila-antirobos/",
   category: "Mochilas",
   name: "Mochila Antirrobo con Puerto USB",
   shortName: "Mochila Antirrobo",
   price: 189000,
   oldPrice: 269000,
-  combo2: 339000,
-  combo3: 459000,
+  combo2: 289000,
+  combo3: 389000,
   currency: "PYG",
   whatsapp: "595972738779", // Número WhatsApp VG Shop (verificar antes de publicar)
   benefit: "Protege tus pertenencias con una mochila moderna, comoda y segura.",
@@ -29,4 +30,34 @@ const PRODUCT_CONFIG = {
   supabaseUrl: 'https://roruinqorwgolcrhhmpm.supabase.co',
   supabaseAnonKey: 'sb_publishable_aRPb1yNunMEheat00BxwtQ_Uft732KJ',
   supabaseTable: 'pedidos_web',
+};
+
+// Lista de entrega de la plantilla VGSHOP.
+const CITIES_BY_DEPARTMENT = {
+  "Asunción": ["Asunción"],
+  "Central": [
+    "Areguá", "Capiatá", "Fernando de la Mora", "Guarambaré", "Itá", "Itauguá",
+    "J. Augusto Saldívar", "Lambaré", "Limpio", "Luque", "Mariano Roque Alonso",
+    "Nueva Italia", "Ñemby", "San Antonio", "San Lorenzo", "Villa Elisa",
+    "Villeta", "Ypacaraí", "Ypané",
+  ],
+  "Alto Paraná": [
+    "Ciudad del Este", "Hernandarias", "Minga Guazú", "Presidente Franco",
+    "Santa Rita", "Juan León Mallorquín",
+  ],
+  "Alto Paraguay": ["Fuerte Olimpo", "Puerto Casado"],
+  "Amambay": ["Pedro Juan Caballero", "Capitán Bado", "Bella Vista Norte"],
+  "Boquerón": ["Filadelfia", "Loma Plata", "Mariscal Estigarribia"],
+  "Caaguazú": ["Coronel Oviedo", "Caaguazú", "Doctor Juan Eulogio Estigarribia", "Repatriación"],
+  "Caazapá": ["Caazapá", "San Juan Nepomuceno", "Yuty"],
+  "Canindeyú": ["Salto del Guairá", "Curuguaty", "Katueté"],
+  "Concepción": ["Concepción", "Horqueta", "Yby Yaú", "Loreto"],
+  "Cordillera": ["Caacupé", "San Bernardino", "Tobatí", "Eusebio Ayala", "Piribebuy", "Atyrá"],
+  "Guairá": ["Villarrica", "Independencia", "Coronel Martínez"],
+  "Itapúa": ["Encarnación", "Cambyretá", "Hohenau", "Obligado", "Bella Vista Sur", "Coronel Bogado"],
+  "Misiones": ["San Juan Bautista", "San Ignacio", "Ayolas", "Santa Rosa"],
+  "Ñeembucú": ["Pilar", "Alberdi", "Cerrito"],
+  "Paraguarí": ["Paraguarí", "Carapeguá", "Yaguarón", "Ybycuí", "Quiindy", "Pirayú"],
+  "Presidente Hayes": ["Villa Hayes", "Benjamín Aceval", "Nanawa"],
+  "San Pedro": ["San Estanislao", "Santa Rosa del Aguaray", "San Pedro del Ycuamandiyú", "Chore"],
 };

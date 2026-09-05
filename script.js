@@ -24,10 +24,11 @@ function initProductData() {
       "@type": "Product",
       "name": PRODUCT_CONFIG.name,
       "description": PRODUCT_CONFIG.metaDescription,
-      "image": [PRODUCT_CONFIG.images.hero, PRODUCT_CONFIG.images.banner],
+      "image": [PRODUCT_CONFIG.images.hero, PRODUCT_CONFIG.images.banner].map(src => new URL(src, PRODUCT_CONFIG.pageUrl).href),
       "brand": { "@type": "Brand", "name": "VG Shop Py" },
       "offers": {
         "@type": "Offer",
+        "url": PRODUCT_CONFIG.pageUrl,
         "price": PRODUCT_CONFIG.price,
         "priceCurrency": PRODUCT_CONFIG.currency,
         "availability": "https://schema.org/InStock",
@@ -105,7 +106,7 @@ function trackingPayload(quantity = Number(document.querySelector('#quantitySele
     moneda: PRODUCT_CONFIG.currency,
     currency: PRODUCT_CONFIG.currency,
     value: subtotal,
-    items: [{ item_name: PRODUCT_CONFIG.name, item_id: PRODUCT_CONFIG.id, price: PRODUCT_CONFIG.price, item_category: PRODUCT_CONFIG.category, quantity }],
+    items: [{ item_name: PRODUCT_CONFIG.name, item_id: PRODUCT_CONFIG.id, price: subtotal / quantity, item_category: PRODUCT_CONFIG.category, quantity }],
     origen: PRODUCT_CONFIG.origin,
     url: window.location.href,
   };
@@ -119,7 +120,7 @@ function metaPayload(payload) {
     content_name: PRODUCT_CONFIG.name,
     content_type: 'product',
     content_ids: [PRODUCT_CONFIG.id],
-    contents: [{ id: PRODUCT_CONFIG.id, quantity, item_price: PRODUCT_CONFIG.price }],
+    contents: [{ id: PRODUCT_CONFIG.id, quantity, item_price: value / quantity }],
     value,
     currency: PRODUCT_CONFIG.currency,
     quantity,
@@ -128,72 +129,52 @@ function metaPayload(payload) {
   };
 }
 
-function sendMetaFallback(eventName, payload = trackingPayload()) {
-  const params = new URLSearchParams({
-    id: SUPABASE_CONFIG.metaPixelId,
-    ev: eventName,
-    dl: window.location.href,
-    rl: document.referrer || '',
-    if: 'false',
-    ts: String(Date.now()),
-    cd: JSON.stringify(metaPayload(payload)),
-  });
-
-  const img = new Image();
-  img.src = `https://www.facebook.com/tr?${params.toString()}`;
-  console.log('[Meta Pixel Fallback]', eventName, img.src);
+// Measurement failures must never interrupt checkout or confirmation.
+function runTracking(callback) {
+  try { callback(); } catch (error) { console.warn('Medición no disponible.', error); }
 }
 
 function fireTracking(key, callback) {
   if (trackingFired.has(key)) return;
-  trackingFired.add(key);
-  callback();
+  try { callback(); trackingFired.add(key); } catch (error) { console.warn('Evento no disponible.', error); }
 }
 
 function trackGA(eventName, payload = trackingPayload()) {
-  if (typeof window.gtag === 'function') window.gtag('event', eventName, payload);
-  window.dataLayer = window.dataLayer || [];
-  window.dataLayer.push({ event: eventName, ...payload });
+  if (typeof window.gtag !== 'function') return;
+  // gtag already pushes to dataLayer. A second event push can fire GTM tags twice.
+  window.gtag('event', eventName, { ...payload, send_to: 'G-8WM6CYEB73' });
 }
 
 function trackMeta(eventName, payload = trackingPayload()) {
-  if (typeof window.fbq !== 'function') {
-    console.log('[Meta Pixel] fbq not ready, using fallback for', eventName);
-    sendMetaFallback(eventName, payload);
-    return;
-  }
-  console.log('[Meta Pixel] fbq ready, tracking', eventName, metaPayload(payload));
-  const options = payload.transaction_id ? { eventID: payload.transaction_id } : undefined;
+  if (typeof window.fbq !== 'function') return;
+  const options = payload.transaction_id ? { eventID: `${eventName}:${payload.transaction_id}` } : undefined;
   window.fbq('trackSingle', SUPABASE_CONFIG.metaPixelId, eventName, metaPayload(payload), options);
 }
 
 function trackLandingEvent(eventName, payload = trackingPayload()) {
-  const events = {
-    page_view: () => {
-      fireTracking('ga4:page_view', () => trackGA('page_view', payload));
-    },
-    view_item: () => {
-      fireTracking('ga4:view_item', () => trackGA('view_item', payload));
-      fireTracking('meta:ViewContent', () => trackMeta('ViewContent', payload));
-    },
-    add_to_cart: () => {
-      fireTracking('ga4:add_to_cart', () => trackGA('add_to_cart', payload));
-      fireTracking('meta:AddToCart', () => trackMeta('AddToCart', payload));
-    },
-    begin_checkout: () => {
-      fireTracking('ga4:begin_checkout', () => trackGA('begin_checkout', payload));
-      fireTracking('meta:InitiateCheckout', () => trackMeta('InitiateCheckout', payload));
-    },
-    lead: () => {
-      fireTracking('ga4:generate_lead', () => trackGA('generate_lead', payload));
-      fireTracking('meta:Lead', () => trackMeta('Lead', payload));
-    },
-    purchase: () => {
-      fireTracking('ga4:purchase', () => trackGA('purchase', payload));
-      fireTracking('meta:Purchase', () => trackMeta('Purchase', payload));
-    },
+  const names = {
+    page_view: ['page_view', 'PageView'],
+    view_item: ['view_item', 'ViewContent'],
+    begin_checkout: ['begin_checkout', 'InitiateCheckout'],
+    lead: ['generate_lead', 'Lead'],
+    purchase: ['purchase', 'Purchase'],
   };
-  events[eventName]?.();
+  const pair = names[eventName];
+  if (!pair) return;
+  if (['lead', 'purchase'].includes(eventName) && !payload.transaction_id) return;
+  const scope = payload.transaction_id || payload.checkout_id || 'page';
+  fireTracking(`ga4:${pair[0]}:${scope}`, () => trackGA(pair[0], payload));
+  fireTracking(`meta:${pair[1]}:${scope}`, () => trackMeta(pair[1], payload));
+}
+
+function trackCheckoutStart(form) {
+  if (!form || form.dataset.checkoutId) return;
+  form.dataset.checkoutId = generateOrderNumber();
+  const payload = { ...trackingPayload(Number(form.elements.quantity.value || 1)), checkout_id: form.dataset.checkoutId };
+  trackLandingEvent('begin_checkout', payload);
+  runTracking(() => window.VisitorTracker?.trackEcommerce('begin_checkout', {
+    productName: PRODUCT_CONFIG.name, productPrice: PRODUCT_CONFIG.price, revenue: payload.value,
+  }));
 }
 
 /* ========== GALLERY ========== */
@@ -352,147 +333,225 @@ function updateCTASummary() {
   const totalText = formatGuarani(price);
   if (ctaProductPrice) ctaProductPrice.textContent = totalText;
   if (ctaSubtotal) ctaSubtotal.textContent = totalText;
-  if (ctaShipping) ctaShipping.textContent = 'Gratis';
+
   if (ctaTotal) ctaTotal.textContent = totalText;
 }
 
 /* ========== DELIVERY NOTICE ========== */
-function isCashOnDeliveryArea(value) {
-  const city = value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  const areas = ['asuncion', 'central', 'san lorenzo', 'fernando de la mora', 'luque', 'capitata', 'capiata', 'lambare', 'mariano roque alonso', 'nemby', 'ñemby', 'villa elisa', 'san antonio', 'limpio', 'itaugua', 'ita', 'aregua', 'ypane', 'yaguaron'];
-  return areas.some((a) => city.includes(a.normalize('NFD').replace(/[\u0300-\u036f]/g, '')));
+function normalizeZone(value) {
+  return cleanText(value).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 
-function setDeliveryNoticeText(notice, value) {
+function isCashOnDeliveryArea(value, department = '') {
+  const region = normalizeZone(department);
+  if (region) return ['central', 'asuncion', 'capital', 'distrito capital'].includes(region);
+  const areas = ['asuncion', 'central', 'san lorenzo', 'fernando de la mora', 'luque', 'capiata', 'lambare', 'mariano roque alonso', 'nemby', 'villa elisa', 'san antonio', 'limpio', 'itaugua', 'ita', 'aregua', 'ypane'];
+  return areas.includes(normalizeZone(value));
+}
+
+function setDeliveryNoticeText(notice, value, department = '') {
   if (!notice) return;
-  const isCOD = value && isCashOnDeliveryArea(value);
+  const hasZone = Boolean(value || department);
+  const isCOD = hasZone && isCashOnDeliveryArea(value, department);
   notice.classList.toggle('delivery-ok', Boolean(isCOD));
-  notice.classList.toggle('delivery-interior', Boolean(value && !isCOD));
-  if (!value) {
-    notice.textContent = 'Asunción y Central: envío gratis y pago contra entrega. Interior: se coordina una seña previa antes del despacho.';
-    return;
-  }
-  notice.textContent = isCOD
-    ? 'Zona habilitada para envío gratis y pago contra entrega. No abonás nada ahora.'
-    : 'Para envíos al interior se coordina una seña previa antes del despacho.';
+  notice.classList.toggle('delivery-interior', hasZone && !isCOD);
+  notice.textContent = !hasZone
+    ? 'Envío GRATIS a todo Paraguay. Asunción y Central: pago contra entrega. Interior: se coordina una seña previa.'
+    : isCOD
+      ? 'Envío GRATIS y pago contra entrega. No abonás nada ahora.'
+      : 'Envío GRATIS. Para el interior se coordina una seña previa antes del despacho.';
 }
 
-function setPaymentNoteText(note, value) {
+function setPaymentNoteText(note, value, department = '') {
   if (!note) return;
-  const isCOD = value && isCashOnDeliveryArea(value);
-  if (!value) {
-    note.textContent = 'No pagás nada ahora. Primero registramos tu pedido y luego confirmamos datos antes de enviar.';
-    return;
-  }
-  note.textContent = isCOD
-    ? 'No pagás nada ahora, abonás al recibir cuando se concrete la entrega.'
-    : 'Interior: se coordina una seña previa y el saldo al recibir.';
+  note.textContent = !(value || department)
+    ? 'No pagás nada ahora. Primero registramos tu pedido y luego confirmamos datos antes de enviar.'
+    : isCashOnDeliveryArea(value, department)
+      ? 'No pagás nada ahora, abonás al recibir cuando se concrete la entrega.'
+      : 'Interior: se coordina una seña previa y el saldo al recibir.';
 }
 
 function initFormDeliveryNotices() {
   document.querySelectorAll('[data-order-form]').forEach((form) => {
     const city = form.querySelector('[name="city"]');
+    const department = form.querySelector('[name="department"]');
     const notice = form.querySelector('.delivery-notice');
-    let note;
-    if (form.id === 'purchaseForm') {
-      note = document.querySelector('#paymentNote');
-    } else if (form.id === 'ctaForm') {
-      note = document.querySelector('#ctaPaymentNote');
-    } else {
-      note = document.querySelector('#footerPaymentNote');
-    }
-    if (!city || !notice) return;
-    setDeliveryNoticeText(notice, city.value.trim());
-    setPaymentNoteText(note, city.value.trim());
-    city.addEventListener('input', () => {
-      setDeliveryNoticeText(notice, city.value.trim());
-      setPaymentNoteText(note, city.value.trim());
-    });
+    const note = form.querySelector('.order-summary p');
+    const update = () => {
+      setDeliveryNoticeText(notice, city?.value.trim() || '', department?.value.trim() || '');
+      setPaymentNoteText(note, city?.value.trim() || '', department?.value.trim() || '');
+      updateShippingSummary(form);
+    };
+    city?.addEventListener('input', update);
+    department?.addEventListener('input', update);
+    update();
   });
 }
 
-/* ========== MAP PICKER ========== */
-let map;
-let mapMarker;
-let selectedMapLink = '';
-let activeMapInput = null;
+function updateShippingSummary(form) {
+  const shipping = form.querySelector('[id$="SummaryShipping"], #summaryShipping');
+  if (shipping) shipping.textContent = 'GRATIS';
+  const totalLabel = form.querySelector('.order-summary dl > div:last-child dt');
+  if (totalLabel) totalLabel.textContent = 'Total';
+}
+
+function initDeliverySelects() {
+  document.querySelectorAll('[data-order-form]').forEach(form => {
+    const department = form.elements.department;
+    const city = form.elements.city;
+    const other = form.elements.otherCity;
+    const otherLabel = other.closest('label');
+    for (const name of Object.keys(CITIES_BY_DEPARTMENT)) department.add(new Option(name, name));
+    const resetOther = () => {
+      other.value = '';
+      other.required = false;
+      other.disabled = true;
+      otherLabel.hidden = true;
+    };
+    const updateCities = () => {
+      resetOther();
+      const cities = CITIES_BY_DEPARTMENT[department.value] || [];
+      city.replaceChildren(new Option(cities.length ? 'Elegí tu ciudad' : 'Primero elegí departamento', '', true, true));
+      city.options[0].disabled = true;
+      city.disabled = !cities.length;
+      for (const name of [...cities].sort((a, b) => a.localeCompare(b, 'es'))) city.add(new Option(name, name));
+      if (cities.length) city.add(new Option('Otra ciudad', '__other__'));
+      city.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    department.addEventListener('change', updateCities);
+    city.addEventListener('change', () => {
+      const custom = city.value === '__other__';
+      resetOther();
+      otherLabel.hidden = !custom;
+      other.disabled = !custom;
+      other.required = custom;
+      if (custom) other.focus();
+    });
+    form.addEventListener('reset', () => queueMicrotask(updateCities));
+    updateCities();
+  });
+}
+
+/* ========== INLINE DELIVERY MAPS ========== */
+const deliveryMaps = new WeakMap();
+const defaultLocation = [-25.2637, -57.5759];
 
 function createGoogleMapsLink(lat, lng) {
   return `https://www.google.com/maps?q=${lat.toFixed(6)},${lng.toFixed(6)}`;
 }
 
-function updateMapLocation(lat, lng, zoom) {
-  selectedMapLink = createGoogleMapsLink(lat, lng);
-  const linkInput = document.querySelector('#mapLinkInput');
-  const openLink = document.querySelector('#mapOpenLink');
-  if (linkInput) linkInput.value = selectedMapLink;
-  if (openLink) openLink.href = selectedMapLink;
-  if (!map) return;
-  map.setView([lat, lng], zoom || 16);
-  if (!mapMarker) {
-    mapMarker = L.marker([lat, lng], { draggable: true }).addTo(map);
-    mapMarker.on('dragend', () => {
-      const pos = mapMarker.getLatLng();
-      updateMapLocation(pos.lat, pos.lng, map.getZoom());
-    });
-    return;
-  }
-  mapMarker.setLatLng([lat, lng]);
-}
-
-function initMapInstance() {
-  if (map || typeof L === 'undefined') return;
-  const defaultLoc = [-25.2637, -57.5759];
-  map = L.map('mapPicker', { zoomControl: true }).setView(defaultLoc, 13);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
-  map.on('click', (e) => updateMapLocation(e.latlng.lat, e.latlng.lng, map.getZoom()));
-  updateMapLocation(defaultLoc[0], defaultLoc[1], 13);
-}
-
-function openMapModal(event) {
-  const modal = document.querySelector('#mapModal');
-  if (!modal) return;
-  activeMapInput = document.querySelector(`#${event?.currentTarget?.dataset?.mapTarget || 'mapsInput'}`) || document.querySelector('#mapsInput');
-  modal.classList.remove('hidden');
-  initMapInstance();
-  setTimeout(() => { if (map) map.invalidateSize(); }, 100);
-}
-
-function closeMapModal() {
-  document.querySelector('#mapModal')?.classList.add('hidden');
-}
-
-async function searchMapLocation() {
-  const search = document.querySelector('#mapSearch');
-  const error = document.querySelector('#mapError');
-  const query = search?.value.trim();
-  if (!query) { if (error) error.textContent = 'Escribí una dirección o lugar para buscar.'; return; }
-  if (error) error.textContent = 'Buscando ubicación...';
+function safeMapLink(value) {
   try {
-    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query + ', Paraguay')}`);
-    const data = await r.json();
-    if (!data.length) { if (error) error.textContent = 'No encontramos esa dirección.'; return; }
-    updateMapLocation(Number(data[0].lat), Number(data[0].lon), 17);
-    if (error) error.textContent = 'Arrastrá el pin para ajustar la ubicación exacta.';
-  } catch { if (error) error.textContent = 'No se pudo buscar. Tocá el mapa para marcar.'; }
+    const url = new URL(value);
+    return ['https:', 'http:'].includes(url.protocol) ? url.href : '';
+  } catch { return ''; }
+}
+
+function setupDeliveryMap(form) {
+  const panel = form.querySelector('[data-location]');
+  if (!panel) return;
+  const state = { panel, map: null, marker: null, revision: 0, searchController: null };
+  deliveryMaps.set(form, state);
+  const status = panel.querySelector('[data-location-status]');
+  const input = form.elements.map;
+  const gps = panel.querySelector('[data-location-gps]');
+  const clear = panel.querySelector('[data-location-clear]');
+  const search = panel.querySelector('[data-location-search]');
+  const find = panel.querySelector('[data-location-find]');
+  const canvas = panel.querySelector('[data-location-map]');
+
+  const saveLink = (value) => {
+    input.value = value;
+    clear.hidden = !value;
+  };
+  const setPoint = (lat, lng) => {
+    state.revision++;
+    saveLink(createGoogleMapsLink(lat, lng));
+    if (state.map) {
+      if (!state.marker) {
+        state.marker = L.marker([lat, lng], { draggable: true, title: 'Tu ubicación de entrega: arrastrá para ajustar', alt: 'Ubicación de entrega' }).addTo(state.map);
+        state.marker.on('dragend', () => { const p = state.marker.getLatLng(); setPoint(p.lat, p.lng); });
+      } else state.marker.setLatLng([lat, lng]);
+      state.map.setView([lat, lng], 17);
+    }
+    status.textContent = 'Ubicación seleccionada. Arrastrá el pin si necesitás ajustarla.';
+  };
+  const removeMarker = () => {
+    if (state.marker && state.map) state.map.removeLayer(state.marker);
+    state.marker = null;
+  };
+  const reset = () => {
+    state.revision++;
+    state.searchController?.abort();
+    removeMarker();
+    saveLink('');
+    search.value = '';
+    gps.disabled = false;
+    find.disabled = false;
+    status.textContent = 'Tocá el mapa para marcar tu casa. También podés arrastrar el pin.';
+    state.map?.setView(defaultLocation, 12);
+  };
+  state.reset = reset;
+  state.ensureMap = () => {
+    if (!canvas.clientWidth || !canvas.clientHeight) return;
+    if (!state.map && typeof L !== 'undefined') {
+      state.map = L.map(canvas, { scrollWheelZoom: false }).setView(defaultLocation, 12);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+      }).addTo(state.map).on('tileerror', () => {
+        status.textContent = 'No pudimos cargar parte del mapa. Podés usar GPS o intentar de nuevo.';
+      });
+      state.map.on('click', (e) => setPoint(e.latlng.lat, e.latlng.lng));
+    } else if (!state.map) {
+      status.textContent = 'El mapa no cargó. Usá GPS o intentá recargar la página.';
+    }
+    state.map?.invalidateSize({ pan: false });
+  };
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(() => state.ensureMap()).observe(canvas);
+  }
+  state.ensureMap();
+  clear.addEventListener('click', reset);
+  gps.addEventListener('click', () => {
+    if (!navigator.geolocation) { status.textContent = 'GPS no disponible. Marcá tu casa en el mapa.'; return; }
+    const revision = ++state.revision;
+    gps.disabled = true;
+    status.textContent = 'Buscando tu ubicación… Permití el acceso cuando el navegador lo solicite.';
+    navigator.geolocation.getCurrentPosition((position) => {
+      gps.disabled = false;
+      if (revision !== state.revision) return;
+      setPoint(position.coords.latitude, position.coords.longitude);
+    }, () => {
+      gps.disabled = false;
+      if (revision !== state.revision) return;
+      status.textContent = 'No pudimos obtener tu GPS. Podés buscar tu dirección o marcar el mapa.';
+    }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+  });
+  const searchPlace = async () => {
+    const query = search.value.trim();
+    if (!query) { status.textContent = 'Escribí una dirección o un lugar para buscar.'; search.focus(); return; }
+    state.searchController?.abort();
+    state.searchController = new AbortController();
+    const revision = ++state.revision;
+    find.disabled = true;
+    status.textContent = 'Buscando dirección…';
+    try {
+      const response = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=py&q=${encodeURIComponent(query)}`, { signal: state.searchController.signal });
+      if (!response.ok) throw new Error('Búsqueda no disponible');
+      const places = await response.json();
+      if (revision !== state.revision) return;
+      if (!places.length) { status.textContent = 'No encontramos ese lugar. Probá otra dirección o tocá el mapa.'; return; }
+      setPoint(Number(places[0].lat), Number(places[0].lon));
+    } catch (error) {
+      if (revision === state.revision && error.name !== 'AbortError') status.textContent = 'No pudimos buscar. Podés usar GPS o tocar el mapa.';
+    } finally { find.disabled = false; }
+  };
+  find.addEventListener('click', searchPlace);
+  search.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); searchPlace(); } });
 }
 
 function initMapPicker() {
-  document.querySelectorAll('[data-open-map]').forEach((button) => button.addEventListener('click', openMapModal));
-  document.querySelectorAll('[data-close-map]').forEach((b) => b.addEventListener('click', closeMapModal));
-  document.querySelector('#mapModal')?.addEventListener('click', (e) => { if (e.target.id === 'mapModal') closeMapModal(); });
-  document.querySelector('#mapSearchButton')?.addEventListener('click', searchMapLocation);
-  document.querySelector('#mapSearch')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); searchMapLocation(); } });
-  document.querySelector('#mapLinkInput')?.addEventListener('input', (e) => {
-    selectedMapLink = e.target.value.trim();
-    const openLink = document.querySelector('#mapOpenLink');
-    if (openLink) openLink.href = selectedMapLink || 'https://www.google.com/maps';
-  });
-  document.querySelector('#mapConfirm')?.addEventListener('click', () => {
-    const link = document.querySelector('#mapLinkInput')?.value.trim() || selectedMapLink;
-    if (activeMapInput) activeMapInput.value = link;
-    closeMapModal();
-  });
+  document.querySelectorAll('[data-order-form]').forEach(setupDeliveryMap);
 }
 
 /* ========== CHECKOUT NAV ========== */
@@ -507,16 +566,15 @@ const confirmationPhone = document.querySelector('#confirmationPhone');
 const confirmationPaymentText = document.querySelector('#confirmationPaymentText');
 const formError = document.querySelector('#formError');
 
+let lastCheckoutTrigger = null;
+let lastOrderForm = null;
+
 function showCheckout() {
   if (!productPage || !checkoutPage) return;
-  const payload = trackingPayload();
-  trackLandingEvent('begin_checkout', payload);
-  window.VisitorTracker?.trackEcommerce('begin_checkout', {
-    productName: PRODUCT_CONFIG.name,
-    productPrice: PRODUCT_CONFIG.price,
-    revenue: payload.value,
-  });
+  lastCheckoutTrigger = document.activeElement;
+  trackCheckoutStart(document.querySelector('#purchaseForm'));
   checkoutPage.hidden = false;
+  requestAnimationFrame(() => deliveryMaps.get(document.querySelector('#purchaseForm'))?.ensureMap());
   document.body.classList.add('checkout-open');
   document.documentElement.style.overflow = 'hidden';
   setTimeout(() => checkoutPage.querySelector('input[name="name"]')?.focus(), 80);
@@ -527,6 +585,7 @@ function showProduct() {
   checkoutPage.hidden = true;
   document.body.classList.remove('checkout-open');
   document.documentElement.style.overflow = '';
+  lastCheckoutTrigger?.focus({ preventScroll: true });
 }
 
 document.querySelectorAll('a[href="#checkout"]').forEach((link) => {
@@ -538,17 +597,25 @@ document.querySelectorAll('a[href="#checkout"]').forEach((link) => {
 backLink?.addEventListener('click', (e) => { e.preventDefault(); showProduct(); });
 closeCheckout?.addEventListener('click', showProduct);
 checkoutPage?.addEventListener('click', (e) => { if (e.target === checkoutPage) showProduct(); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && checkoutPage && !checkoutPage.hidden) showProduct(); });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (!confirmation?.classList.contains('hidden')) closeConfirmation();
+  else if (checkoutPage && !checkoutPage.hidden) showProduct();
+});
 
 /* ========== ORDER ========== */
 function generateOrderNumber() {
-  return `#PY${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 90 + 10)}`;
+  const suffix = Array.from(crypto.getRandomValues(new Uint8Array(3)), n => n.toString(16).padStart(2, '0')).join('').toUpperCase();
+  return `#PY${Date.now().toString(36).toUpperCase()}${suffix}`;
 }
 
 function saveOrder(order) {
-  const orders = JSON.parse(localStorage.getItem('mochilaOrders') || '[]');
-  orders.push(order);
-  localStorage.setItem('mochilaOrders', JSON.stringify(orders));
+  try {
+    const stored = JSON.parse(localStorage.getItem('mochilaOrders') || '[]');
+    const orders = Array.isArray(stored) ? stored : [];
+    orders.push(order);
+    localStorage.setItem('mochilaOrders', JSON.stringify(orders));
+  } catch { /* La copia local es opcional; el pedido ya está guardado en el servidor. */ }
 }
 
 async function saveOrderToSupabase(order) {
@@ -556,7 +623,6 @@ async function saveOrderToSupabase(order) {
     method: 'POST',
     headers: {
       apikey: SUPABASE_CONFIG.key,
-      Authorization: `Bearer ${SUPABASE_CONFIG.key}`,
       'Content-Type': 'application/json',
       Prefer: 'return=minimal',
     },
@@ -576,49 +642,83 @@ function buildOrderWhatsAppUrl(order) {
     `🎒 Producto: ${PRODUCT_CONFIG.name}`,
     `📦 Cantidad: ${order.quantity || 1}`,
     `💰 Total: ${formatGuarani(order.subtotal || PRODUCT_CONFIG.price)}`,
+    '🚚 Envío: GRATIS',
   ];
   if (order.name) lines.push(`👤 Nombre: ${order.name}`);
   if (order.phone) lines.push(`📱 WhatsApp: ${order.phone}`);
   const zone = [order.city, order.department].filter(Boolean).join(', ');
   if (zone) lines.push(`📍 Zona: ${zone}`);
+  if (order.notes) lines.push(`🏠 Dirección y referencia: ${order.notes}`);
+  if (safeMapLink(order.mapUrl)) lines.push(`🗺 Ubicación: ${order.mapUrl}`);
   lines.push('', 'Quiero confirmar mi pedido, ¿me ayudan? 🙌');
   const number = String(PRODUCT_CONFIG.whatsapp || '').replace(/\D/g, '');
   return `https://wa.me/${number}?text=${encodeURIComponent(lines.join('\n'))}`;
 }
 
+let confirmedOrder = null;
+
 function showConfirmation(order) {
-  if (orderNumberEl) orderNumberEl.textContent = order.id;
-  if (confirmationPhone) confirmationPhone.textContent = order.phone || '---';
-  const confirmationWa = document.querySelector('#confirmationWhatsApp');
-  if (confirmationWa) confirmationWa.href = buildOrderWhatsAppUrl(order);
-  if (confirmationPaymentText) {
-    confirmationPaymentText.innerHTML = order.paymentMode === 'cash_on_delivery'
-      ? `Recordá que el pago se realiza al recibir el producto. Te contactaremos al número <strong>${order.phone || '---'}</strong>.`
-      : `Para envíos al interior coordinaremos una seña previa. Te contactaremos al número <strong>${order.phone || '---'}</strong>.`;
-  }
+  confirmedOrder = order;
+  const text = (id, value) => { const el = document.getElementById(id); if (el) el.textContent = value; };
+  text('orderNumber', order.id);
+  text('confirmationGreeting', `${order.name.split(' ')[0]}, recibimos tu pedido. Ahora coordinamos los detalles con vos.`);
+  text('confirmationProductName', PRODUCT_CONFIG.name);
+  text('confirmationQuantity', getQuantityText(order.quantity));
+  text('confirmationTotal', formatGuarani(order.subtotal));
+  text('confirmationShipping', 'GRATIS');
+  text('confirmationZone', [order.city, order.department].filter(Boolean).join(', '));
+  text('confirmationReference', order.notes);
+  text('confirmationPhone', `+595 ${order.phone}`);
+  text('confirmationPaymentText', order.paymentMode === 'cash_on_delivery'
+    ? 'Pagás al recibir. No tenés que abonar nada ahora.'
+    : 'Tu envío es GRATIS. Para el interior, coordinaremos una seña previa al despacho.');
+  document.querySelector('#confirmationImage').src = PRODUCT_CONFIG.images.hero;
+  const mapLink = document.querySelector('#confirmationMap');
+  const url = safeMapLink(order.mapUrl);
+  mapLink.hidden = !url;
+  if (url) mapLink.href = url; else mapLink.removeAttribute('href');
+  document.querySelector('#confirmationWhatsApp').href = buildOrderWhatsAppUrl(order);
   if (checkoutPage) checkoutPage.hidden = true;
-  confirmation?.classList.remove('hidden');
+  confirmation.classList.remove('hidden');
   document.body.classList.add('checkout-open');
   document.documentElement.style.overflow = 'hidden';
+  confirmation.querySelector('.confirmation-card').scrollTop = 0;
+  confirmation.querySelector('.confirmation-card').focus({ preventScroll: true });
 }
 
 function closeConfirmation() {
   confirmation?.classList.add('hidden');
-  document.documentElement.style.overflow = '';
   showProduct();
+  if (lastOrderForm?.id === 'ctaForm') lastOrderForm.querySelector('[name="name"]')?.focus({ preventScroll: true });
 }
 
-document.querySelector('[data-close-confirmation]')?.addEventListener('click', closeConfirmation);
-confirmation?.addEventListener('click', (e) => { if (e.target.id === 'confirmation') closeConfirmation(); });
+document.querySelectorAll('[data-close-confirmation]').forEach(button => button.addEventListener('click', closeConfirmation));
+confirmation?.addEventListener('click', (e) => { if (e.target === confirmation) closeConfirmation(); });
+
+// Keep keyboard navigation inside the currently open dialog.
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Tab') return;
+  const dialog = !confirmation.classList.contains('hidden') ? confirmation : !checkoutPage.hidden ? checkoutPage : null;
+  if (!dialog) return;
+  const focusable = Array.from(dialog.querySelectorAll('button, a[href], input, select, textarea, summary, [tabindex="0"]')).filter(el => !el.disabled && el.getClientRects().length && !el.closest('[hidden]'));
+  const first = focusable[0], last = focusable[focusable.length - 1];
+  if (!first) return;
+  if (event.shiftKey && (document.activeElement === first || !focusable.includes(document.activeElement))) { event.preventDefault(); last.focus(); }
+  else if (!event.shiftKey && (document.activeElement === last || !focusable.includes(document.activeElement))) { event.preventDefault(); first.focus(); }
+});
 
 /* ========== VALIDATION ========== */
+function normalizePhone(value) {
+  return String(value).replace(/[\s\-\(\)]/g, '').replace(/^(?:\+595|595|0)/, '');
+}
+
 function isParaguayanPhone(value) {
-  const cleaned = value.replace(/[\s\-\(\)]/g, '');
-  return /^(?:\+595|0)?\d{9,10}$/.test(cleaned);
+  return /^9\d{8}$/.test(normalizePhone(value));
 }
 
 /* ========== FORM SUBMISSION ========== */
 const orderForms = document.querySelectorAll('[data-order-form]');
+orderForms.forEach(form => form.addEventListener('focusin', () => trackCheckoutStart(form)));
 
 orderForms.forEach((form) => form.addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -629,20 +729,28 @@ orderForms.forEach((form) => form.addEventListener('submit', async (event) => {
   const btnText = submitButton?.querySelector('.btn-text');
   const btnLoader = submitButton?.querySelector('.btn-loader');
   const currentFormError = form.querySelector('.form-error') || formError;
+  if (submitButton?.disabled) return;
 
   const name = cleanText(formData.get('name'));
-  const phone = cleanText(formData.get('phone'));
-  const city = cleanText(formData.get('city'));
+  const phone = normalizePhone(cleanText(formData.get('phone')));
+  const selectedCity = cleanText(formData.get('city'));
+  const city = selectedCity === '__other__' ? cleanText(formData.get('otherCity')) : selectedCity;
   const department = cleanText(formData.get('department') || formData.get('departamento'));
-  const address = cleanText(formData.get('address'), `${department}, ${city}`);
+  const address = cleanText(formData.get('address'), cleanText(formData.get('notes')));
   const neighborhood = cleanText(formData.get('neighborhood'));
   const notes = cleanReferenceNote(formData.get('notes'), city);
   const mapUrl = cleanText(formData.get('map'), 'No informado');
 
   if (currentFormError) currentFormError.textContent = '';
 
-  if (!name || !phone || !department) {
-    if (currentFormError) currentFormError.textContent = 'Completa nombre, WhatsApp y departamento para confirmar tu pedido.';
+  if (!name || !phone || !department || !city || !Object.hasOwn(CITIES_BY_DEPARTMENT, department) || (selectedCity !== '__other__' && !CITIES_BY_DEPARTMENT[department].includes(city))) {
+    if (currentFormError) currentFormError.textContent = 'Completá nombre, WhatsApp, departamento y ciudad para confirmar tu pedido.';
+    return;
+  }
+
+  if (notes.length < 10 || notes.length > 500) {
+    if (currentFormError) currentFormError.textContent = 'Agregá tu dirección y una referencia de entrega (entre 10 y 500 caracteres).';
+    form.elements.notes.focus();
     return;
   }
 
@@ -651,9 +759,14 @@ orderForms.forEach((form) => form.addEventListener('submit', async (event) => {
     return;
   }
 
+  if (![1, 2, 3].includes(quantity)) {
+    if (currentFormError) currentFormError.textContent = 'Elegí una cantidad válida.';
+    return;
+  }
+
   const subtotal = getPrice(quantity);
   const orderId = generateOrderNumber();
-  const paymentMode = isCashOnDeliveryArea(city) ? 'cash_on_delivery' : 'deposit_required_for_interior';
+  const paymentMode = isCashOnDeliveryArea(city, department) ? 'cash_on_delivery' : 'deposit_required_for_interior';
   const referenceParts = [`Combo: ${getQuantityText(quantity)}`, 'Color: Negro'];
   if (neighborhood) referenceParts.push(`Barrio: ${neighborhood}`);
   if (notes) referenceParts.push(`Referencia: ${notes}`);
@@ -687,8 +800,9 @@ orderForms.forEach((form) => form.addEventListener('submit', async (event) => {
   }
 
   try {
-    saveOrder(order);
     await saveOrderToSupabase(order);
+    saveOrder(order);
+    try {
     const payload = { ...trackingPayload(quantity), transaction_id: orderId, value: subtotal };
     trackLandingEvent('lead', payload);
     trackLandingEvent('purchase', payload);
@@ -704,6 +818,7 @@ orderForms.forEach((form) => form.addEventListener('submit', async (event) => {
       orderId,
       revenue: subtotal,
     });
+    } catch (trackingError) { console.warn('No se pudo registrar la analítica del pedido.', trackingError); }
   } catch (error) {
     console.error(error);
     if (currentFormError) currentFormError.textContent = 'No se pudo guardar el pedido. Revisá la conexión o intentá de nuevo.';
@@ -715,7 +830,11 @@ orderForms.forEach((form) => form.addEventListener('submit', async (event) => {
     return;
   }
 
+  lastOrderForm = form;
   form.reset();
+  deliveryMaps.get(form)?.reset();
+  updateShippingSummary(form);
+  delete form.dataset.checkoutId;
   updateOrderSummary();
   updateFooterSummary();
   updateCTASummary();
@@ -730,7 +849,7 @@ orderForms.forEach((form) => form.addEventListener('submit', async (event) => {
     if (btnText) btnText.classList.remove('hidden');
     if (btnLoader) btnLoader.classList.add('hidden');
   }
-  showConfirmation({ id: orderId, phone, paymentMode, name, quantity, subtotal, city, department });
+  showConfirmation({ id: orderId, phone, paymentMode, name, quantity, subtotal, city, department, notes, mapUrl });
 }));
 
 /* ========== EVENT BINDINGS ========== */
@@ -741,6 +860,7 @@ updateOrderSummary();
 updateFooterSummary();
 updateCTASummary();
 initMapPicker();
+initDeliverySelects();
 initFormDeliveryNotices();
 
 /* ========== WHATSAPP ========== */
@@ -761,16 +881,11 @@ function trackWhatsAppClick() {
   const now = Date.now();
   if (now - lastWhatsAppTrack < 1500) return; // evita doble clic duplicado
   lastWhatsAppTrack = now;
-  const payload = trackingPayload(1);
-  if (typeof window.fbq === 'function') {
-    window.fbq('trackSingle', SUPABASE_CONFIG.metaPixelId, 'Contact', {
-      content_name: PRODUCT_CONFIG.name,
-      content_ids: [PRODUCT_CONFIG.id],
-      content_type: 'product',
-    });
-  }
-  trackGA('whatsapp_click', payload);
-  window.VisitorTracker?.trackEvent?.('whatsapp_click');
+  const isConfirmation = this?.id === 'confirmationWhatsApp';
+  const payload = trackingPayload(isConfirmation && confirmedOrder ? confirmedOrder.quantity : 1);
+  runTracking(() => trackMeta('Contact', payload));
+  runTracking(() => trackGA('whatsapp_click', payload));
+  runTracking(() => window.VisitorTracker?.trackEvent?.('whatsapp_click'));
 }
 
 function initWhatsApp() {
@@ -796,25 +911,9 @@ function initMobileBar() {
 }
 initMobileBar();
 
-// Wait for fbq to be ready before firing initial events
-function fireInitialEvents() {
-  if (typeof window.fbq === 'function') {
-    trackLandingEvent('page_view');
-    trackLandingEvent('view_item');
-  } else {
-    // Retry after Facebook script loads
-    let retries = 0;
-    const waitForFbq = setInterval(() => {
-      retries++;
-      if (typeof window.fbq === 'function' || retries > 50) {
-        clearInterval(waitForFbq);
-        trackLandingEvent('page_view');
-        trackLandingEvent('view_item');
-      }
-    }, 100);
-  }
-}
-fireInitialEvents();
+// Both SDK bootstraps queue events until their external scripts are ready.
+trackLandingEvent('page_view', trackingPayload(1));
+trackLandingEvent('view_item', trackingPayload(1));
 
 /* ========== INTERSECTION OBSERVER ANIMATIONS ========== */
 const observer = new IntersectionObserver((entries) => {
@@ -833,8 +932,11 @@ document.querySelectorAll('.fade-up').forEach((el) => observer.observe(el));
   const SUPABASE_URL = SUPABASE_CONFIG.url;
   const SUPABASE_KEY = SUPABASE_CONFIG.key;
   const TRACK_URL = `${SUPABASE_URL}/functions/v1/track-visitor`;
-  let sessionId = sessionStorage.getItem('lp_session_id') || 'sess_' + Math.random().toString(36).substring(2, 15) + '_' + Date.now().toString(36);
-  sessionStorage.setItem('lp_session_id', sessionId);
+  let sessionId = 'sess_' + Math.random().toString(36).substring(2, 15) + '_' + Date.now().toString(36);
+  try {
+    sessionId = sessionStorage.getItem('lp_session_id') || sessionId;
+    sessionStorage.setItem('lp_session_id', sessionId);
+  } catch { /* El seguimiento no debe bloquear la página. */ }
   let hbInterval = null;
   let hidden = false;
 
@@ -843,7 +945,7 @@ document.querySelectorAll('.fade-up').forEach((el) => observer.observe(el));
     const params = new URLSearchParams(window.location.search);
     fetch(TRACK_URL, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` },
+      headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY },
       body: JSON.stringify({
         event, sessionId, pageUrl: location.href, pageTitle: document.title,
         referrer: document.referrer, userAgent: navigator.userAgent,
